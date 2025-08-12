@@ -1,0 +1,979 @@
+import { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, getDoc, getDocs } from 'firebase/firestore';
+
+// Lucide-React icons
+const Plus = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12h14" /><path d="M12 5v14" />
+    </svg>
+);
+const Trash2 = () => (
+    <svg xmlns="http://www.w3.org/2400/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </svg>
+);
+const Loader2 = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-spin">
+        <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </svg>
+);
+const Briefcase = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" >
+    <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    <rect width="20" height="14" x="2" y="6" rx="2" />
+  </svg>
+);
+const User = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+    <circle cx="12" cy="7" r="4" />
+  </svg>
+);
+const Users = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+);
+const Edit = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+    <path d="m15 5 4 4" />
+  </svg>
+);
+const Calendar = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+        <line x1="16" x2="16" y1="2" y2="6" />
+        <line x1="8" x2="8" y1="2" y2="6" />
+        <line x1="3" x2="21" y1="10" y2="10" />
+    </svg>
+);
+const Download = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" >
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" x2="12" y1="15" y2="3" />
+  </svg>
+);
+const Check = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="20 6 9 17 4 12" />
+    </svg>
+);
+
+const X = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+    </svg>
+);
+
+// Custom Modal component
+const ConfirmationModal = ({ title, message, onConfirm, onCancel }) => {
+    return (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center">
+            <div className="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full mx-4">
+                <h3 className="text-xl font-bold mb-4">{title}</h3>
+                <p className="mb-6 text-gray-700">{message}</p>
+                <div className="flex justify-end space-x-4">
+                    <button
+                        onClick={onCancel}
+                        className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                        Hủy
+                    </button>
+                    <button
+                        onClick={onConfirm}
+                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                    >
+                        Xác nhận
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+
+// Initialize Firebase and Firestore
+let app, db, auth;
+if (Object.keys(firebaseConfig).length > 0) {
+    app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+}
+
+const App = () => {
+    const [projects, setProjects] = useState([]);
+    const [pendingProjects, setPendingProjects] = useState([]);
+    const [tasks, setTasks] = useState([]);
+    const [users, setUsers] = useState([]);
+    const [newProjectName, setNewProjectName] = useState('');
+    const [newTaskName, setNewTaskName] = useState('');
+    const [newDeadline, setNewDeadline] = useState('');
+    const [newAssignedTo, setNewAssignedTo] = useState('');
+    const [newCollaborators, setNewCollaborators] = useState([]);
+    const [selectedProjectId, setSelectedProjectId] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [currentUserId, setCurrentUserId] = useState(null);
+    const [currentUser, setCurrentUser] = useState(null);
+    const [error, setError] = useState(null);
+    
+    // State for editing tasks
+    const [editingTaskIndex, setEditingTaskIndex] = useState(null);
+    const [editedTaskName, setEditedTaskName] = useState('');
+    const [editedAssignedTo, setEditedAssignedTo] = useState('');
+    const [editedCollaborators, setEditedCollaborators] = useState([]);
+    const [editedDeadline, setEditedDeadline] = useState('');
+
+    // State for confirmation modal
+    const [modal, setModal] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        onConfirm: () => {},
+        onCancel: () => {},
+    });
+
+    // Mock user data for demonstration
+    useEffect(() => {
+        // Chỉ định một người dùng duy nhất là admin
+        const mockUsers = [
+            { id: 'user-001', name: 'Đức Anh (Admin)', role: 'admin' },
+            { id: 'user-002', name: 'Thanh Hằng (Member)', role: 'member' },
+            { id: 'user-003', name: 'Văn Chung (Member)', role: 'member' },
+            { id: 'user-004', name: 'Minh Thư (Member)', role: 'member' },
+        ];
+        setUsers(mockUsers);
+        if (mockUsers.length > 0) {
+            setNewAssignedTo(mockUsers[0].id);
+        }
+    }, []);
+
+    // Effect for Firebase authentication and data subscription
+    useEffect(() => {
+        const initFirebase = async () => {
+            if (!db || !auth) {
+                setError("Firebase không được cấu hình. Vui lòng kiểm tra lại cấu hình.");
+                setIsLoading(false);
+                return;
+            }
+
+            try {
+                // Sign in with custom token or anonymously
+                const initialAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined') {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                };
+                await initialAuth();
+
+                // Listen for auth state changes
+                const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        const profile = users.find(u => u.id === 'user-001') || { id: 'user-001', name: 'Đức Anh (Admin)', role: 'admin' };
+                        setCurrentUser(profile);
+                        setCurrentUserId(profile.id);
+
+                        // Subscribe to all projects for filtering on client side
+                        const projectsCol = collection(db, 'artifacts', appId, 'public', 'data', 'projects');
+                        const unsubscribeProjects = onSnapshot(projectsCol, (snapshot) => {
+                            const allProjects = snapshot.docs.map(doc => {
+                                const projectData = doc.data();
+                                const tasks = projectData.tasks || [];
+                                const completedTasks = tasks.filter(t => t.completed).length;
+                                const completionPercentage = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
+                                
+                                return {
+                                    id: doc.id,
+                                    ...projectData,
+                                    completionPercentage
+                                };
+                            });
+                            
+                            const isAdmin = profile.role === 'admin';
+                            
+                            // Filter projects based on user role and participation
+                            const filteredProjects = allProjects.filter(p => {
+                                // If admin, show all approved projects
+                                if (isAdmin && p.status === 'approved') return true;
+                                
+                                // If member, check for participation
+                                if (profile.role === 'member') {
+                                    // Project is created by the current member
+                                    if (p.createdBy === profile.id) return true;
+                                    
+                                    // Check if member is assigned to any task or is a collaborator
+                                    const isParticipant = p.tasks?.some(task => {
+                                        const assignedToId = task.assignedTo?.id;
+                                        const collaboratorIds = task.collaborators?.map(c => c.id) || [];
+                                        return assignedToId === profile.id || collaboratorIds.includes(profile.id);
+                                    });
+                                    if (isParticipant) return true;
+                                }
+                                
+                                return false;
+                            });
+
+                            const pendingProjects = allProjects.filter(p => p.status === 'pending');
+                            
+                            setProjects(filteredProjects.filter(p => p.status === 'approved'));
+                            setPendingProjects(pendingProjects);
+
+                            // Set a new default project if the selected one is no longer visible
+                            if (!filteredProjects.some(p => p.id === selectedProjectId)) {
+                                const newSelected = filteredProjects.length > 0 ? filteredProjects[0].id : null;
+                                setSelectedProjectId(newSelected);
+                            }
+
+                            setIsLoading(false);
+                        }, (err) => {
+                            console.error("Lỗi khi tải dự án:", err);
+                            setError("Không thể tải dữ liệu dự án. Vui lòng thử lại.");
+                            setIsLoading(false);
+                        });
+                        return unsubscribeProjects;
+                    } else {
+                        setCurrentUserId(null);
+                        setCurrentUser(null);
+                        setProjects([]);
+                        setTasks([]);
+                        setIsLoading(false);
+                    }
+                });
+
+                return () => unsubscribeAuth();
+            } catch (err) {
+                console.error("Lỗi xác thực Firebase:", err);
+                setError("Không thể xác thực với Firebase. Vui lòng thử lại.");
+                setIsLoading(false);
+            }
+        };
+
+        if (users.length > 0) {
+            initFirebase();
+        }
+    }, [users, currentUser]); // Trigger this effect when users or currentUser changes
+
+    // Effect for tasks subscription when selected project changes
+    useEffect(() => {
+        if (!db || !selectedProjectId) {
+            setTasks([]);
+            return;
+        }
+        
+        const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', selectedProjectId);
+        const unsubscribeTasks = onSnapshot(projectDocRef, (doc) => {
+            if (doc.exists()) {
+                const projectData = doc.data();
+                setTasks(projectData.tasks || []);
+            } else {
+                setTasks([]);
+            }
+        }, (err) => {
+            console.error("Lỗi khi tải công việc:", err);
+            setError("Không thể tải dữ liệu công việc. Vui lòng thử lại.");
+        });
+
+        return () => unsubscribeTasks();
+    }, [db, selectedProjectId]);
+
+    const handleCreateProject = async () => {
+        if (newProjectName.trim() === '') return;
+        const projectsCol = collection(db, 'artifacts', appId, 'public', 'data', 'projects');
+        const projectStatus = currentUser.role === 'admin' ? 'approved' : 'pending';
+
+        try {
+            await addDoc(projectsCol, {
+                name: newProjectName,
+                createdAt: new Date().toISOString(),
+                createdBy: currentUser.id,
+                status: projectStatus,
+                tasks: [],
+            });
+            setNewProjectName('');
+        } catch (e) {
+            console.error("Lỗi khi thêm dự án mới: ", e);
+            setError("Không thể tạo dự án. Vui lòng thử lại.");
+        }
+    };
+
+    const handleApproveProject = async (projectId) => {
+        if (currentUser.role !== 'admin') {
+            setError("Bạn không có quyền phê duyệt dự án.");
+            return;
+        }
+        try {
+            const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId);
+            await updateDoc(projectDocRef, { status: 'approved' });
+        } catch (e) {
+            console.error("Lỗi khi phê duyệt dự án: ", e);
+            setError("Không thể phê duyệt dự án. Vui lòng thử lại.");
+        }
+    };
+
+    const handleRejectProject = (projectId) => {
+        if (currentUser.role !== 'admin') {
+            setError("Bạn không có quyền từ chối dự án.");
+            return;
+        }
+        setModal({
+            isOpen: true,
+            title: 'Từ chối và xóa dự án',
+            message: 'Bạn có chắc chắn muốn từ chối và xóa dự án này không? Thao tác này không thể hoàn tác.',
+            onConfirm: async () => {
+                try {
+                    const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId);
+                    await deleteDoc(projectDocRef);
+                    setModal({ ...modal, isOpen: false });
+                } catch (e) {
+                    console.error("Lỗi khi từ chối dự án: ", e);
+                    setError("Không thể từ chối dự án. Vui lòng thử lại.");
+                }
+            },
+            onCancel: () => setModal({ ...modal, isOpen: false }),
+        });
+    };
+
+
+    const handleDeleteProject = (projectId) => {
+        if (!currentUser || currentUser.role !== 'admin') {
+            setError('Bạn không có quyền xóa dự án này.');
+            return;
+        }
+        setModal({
+            isOpen: true,
+            title: 'Xóa dự án',
+            message: 'Bạn có chắc chắn muốn xóa dự án này không? Thao tác này không thể hoàn tác.',
+            onConfirm: async () => {
+                try {
+                    const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId);
+                    await deleteDoc(projectDocRef);
+                    if (selectedProjectId === projectId) {
+                        setSelectedProjectId(null);
+                    }
+                    setModal({ ...modal, isOpen: false });
+                } catch (e) {
+                    console.error("Lỗi khi xóa dự án: ", e);
+                    setError("Không thể xóa dự án. Vui lòng thử lại.");
+                }
+            },
+            onCancel: () => setModal({ ...modal, isOpen: false }),
+        });
+    };
+
+    const handleCreateTask = async () => {
+        if (newTaskName.trim() === '' || !selectedProjectId || !newAssignedTo) return;
+
+        try {
+            const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', selectedProjectId);
+            const projectDoc = await getDoc(projectDocRef);
+            if (projectDoc.exists()) {
+                const currentTasks = projectDoc.data().tasks || [];
+                const assignedToUser = users.find(u => u.id === newAssignedTo);
+                const collaboratorDetails = newCollaborators.map(collaboratorId => {
+                    const user = users.find(u => u.id === collaboratorId);
+                    return { id: user.id, name: user.name };
+                });
+                
+                const updatedTasks = [...currentTasks, {
+                    name: newTaskName,
+                    completed: false,
+                    createdAt: new Date().toISOString(),
+                    deadline: newDeadline,
+                    assignedTo: assignedToUser,
+                    collaborators: collaboratorDetails,
+                }];
+                await updateDoc(projectDocRef, { tasks: updatedTasks });
+                setNewTaskName('');
+                setNewDeadline('');
+                setNewAssignedTo(users[0].id);
+                setNewCollaborators([]);
+            }
+        } catch (e) {
+            console.error("Lỗi khi thêm công việc mới: ", e);
+            setError("Không thể thêm công việc. Vui lòng thử lại.");
+        }
+    };
+    
+    const handleEditTask = (taskIndex) => {
+        const taskToEdit = tasks[taskIndex];
+        setEditingTaskIndex(taskIndex);
+        setEditedTaskName(taskToEdit.name);
+        setEditedAssignedTo(taskToEdit.assignedTo.id);
+        setEditedCollaborators(taskToEdit.collaborators.map(a => a.id));
+        setEditedDeadline(taskToEdit.deadline || '');
+    };
+
+    const handleUpdateTask = async () => {
+        if (editedTaskName.trim() === '' || !selectedProjectId || !editedAssignedTo) return;
+        
+        try {
+            const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', selectedProjectId);
+            const currentTasks = [...tasks];
+            
+            const assignedToUser = users.find(u => u.id === editedAssignedTo);
+            const collaboratorDetails = editedCollaborators.map(collaboratorId => {
+                const user = users.find(u => u.id === collaboratorId);
+                return { id: user.id, name: user.name };
+            });
+
+            currentTasks[editingTaskIndex] = {
+                ...currentTasks[editingTaskIndex],
+                name: editedTaskName,
+                assignedTo: assignedToUser,
+                collaborators: collaboratorDetails,
+                deadline: editedDeadline,
+            };
+            
+            await updateDoc(projectDocRef, { tasks: currentTasks });
+            setEditingTaskIndex(null);
+            setEditedTaskName('');
+            setEditedAssignedTo('');
+            setEditedCollaborators([]);
+            setEditedDeadline('');
+        } catch (e) {
+            console.error("Lỗi khi cập nhật công việc: ", e);
+            setError("Không thể cập nhật công việc. Vui lòng thử lại.");
+        }
+    };
+
+    const handleCancelEdit = () => {
+        setEditingTaskIndex(null);
+        setEditedTaskName('');
+        setEditedAssignedTo('');
+        setEditedCollaborators([]);
+        setEditedDeadline('');
+    };
+
+    const handleDeleteTask = async (taskIndex) => {
+        if (!selectedProjectId) return;
+        try {
+            const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', selectedProjectId);
+            const updatedTasks = tasks.filter((_, index) => index !== taskIndex);
+            await updateDoc(projectDocRef, { tasks: updatedTasks });
+        } catch (e) {
+            console.error("Lỗi khi xóa công việc: ", e);
+            setError("Không thể xóa công việc. Vui lòng thử lại.");
+        }
+    };
+
+    const handleToggleTaskCompletion = async (taskIndex) => {
+        if (!selectedProjectId) return;
+        try {
+            const projectDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'projects', selectedProjectId);
+            const updatedTasks = [...tasks];
+            const taskToUpdate = updatedTasks[taskIndex];
+            
+            if (!taskToUpdate.completed) {
+                taskToUpdate.completed = true;
+                taskToUpdate.completedAt = new Date().toISOString();
+            } else {
+                taskToUpdate.completed = false;
+                taskToUpdate.completedAt = null;
+            }
+
+            await updateDoc(projectDocRef, { tasks: updatedTasks });
+        } catch (e) {
+            console.error("Lỗi khi cập nhật công việc: ", e);
+            setError("Không thể cập nhật công việc. Vui lòng thử lại.");
+        }
+    };
+
+    const handleExportData = async () => {
+      if (!isAdmin) {
+          setError('Bạn không có quyền sao lưu dữ liệu.');
+          return;
+      }
+      try {
+          const projectsCol = collection(db, 'artifacts', appId, 'public', 'data', 'projects');
+          const projectsSnapshot = await getDocs(projectsCol);
+          const allData = projectsSnapshot.docs.map(doc => ({
+              id: doc.id,
+              ...doc.data()
+          }));
+
+          const jsonString = JSON.stringify(allData, null, 2);
+          const blob = new Blob([jsonString], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const date = new Date().toISOString().slice(0, 10);
+          a.href = url;
+          a.download = `backup_quanlycongviec_${date}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          console.log('Dữ liệu đã được xuất thành công.');
+      } catch (e) {
+          console.error("Lỗi khi xuất dữ liệu: ", e);
+          setError("Không thể xuất dữ liệu. Vui lòng thử lại.");
+      }
+    };
+
+    const getTaskStatus = (task) => {
+        if (task.completed) {
+            const deadlineDate = task.deadline ? new Date(task.deadline) : null;
+            const completedAtDate = new Date(task.completedAt);
+            if (deadlineDate && completedAtDate.getTime() <= deadlineDate.getTime()) {
+                return { className: 'bg-green-200 border-green-400', label: 'Hoàn thành đúng hạn' };
+            } else {
+                return { className: 'bg-yellow-100 border-yellow-400', label: 'Hoàn thành quá hạn' };
+            }
+        }
+        
+        if (task.deadline) {
+            const now = new Date();
+            const deadlineDate = new Date(task.deadline);
+            const daysLeft = (deadlineDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+
+            if (daysLeft < 0) {
+                return { className: 'bg-red-200 border-red-400', label: 'Quá hạn' };
+            } else if (daysLeft <= 3) {
+                return { className: 'bg-orange-200 border-orange-400', label: 'Sắp đến hạn' };
+            }
+        }
+        
+        return { className: 'bg-gray-100 border-gray-300', label: null };
+    };
+
+    // Handler to switch user (simulates login)
+    const handleUserChange = (event) => {
+      const selectedUserId = event.target.value;
+      const selectedUser = users.find(u => u.id === selectedUserId);
+      if (selectedUser) {
+          setCurrentUser(selectedUser);
+          setCurrentUserId(selectedUser.id);
+      }
+    };
+
+    const getProjectCompletionPercentage = (projectTasks) => {
+      if (!projectTasks || projectTasks.length === 0) {
+        return 0;
+      }
+      const completedTasks = projectTasks.filter(task => task.completed).length;
+      return Math.round((completedTasks / projectTasks.length) * 100);
+    };
+
+    if (error) {
+        return (
+            <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+                <div className="bg-red-500 text-white p-4 rounded-lg shadow-lg text-center">
+                    <p className="font-bold">Đã xảy ra lỗi:</p>
+                    <p>{error}</p>
+                    <button
+                        onClick={() => setError(null)}
+                        className="mt-4 px-4 py-2 bg-white text-red-500 rounded-lg font-semibold hover:bg-red-100"
+                    >
+                        Đóng
+                    </button>
+                </div>
+            </div>
+        );
+    }
+    
+    if (isLoading || !currentUser) {
+        return (
+            <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+                <Loader2 className="w-10 h-10 text-blue-500" />
+                <p className="ml-4 text-xl text-gray-700">Đang tải...</p>
+            </div>
+        );
+    }
+
+    // Check if the current user is an admin
+    const isAdmin = currentUser && currentUser.role === 'admin';
+
+    const canManageTasks = selectedProjectId && projects.some(p => p.id === selectedProjectId);
+    const completionPercentage = canManageTasks ? getProjectCompletionPercentage(tasks) : 0;
+    
+    return (
+        <div className="min-h-screen bg-gray-100 font-sans text-gray-800 flex flex-col md:flex-row">
+            {modal.isOpen && (
+                <ConfirmationModal
+                    title={modal.title}
+                    message={modal.message}
+                    onConfirm={modal.onConfirm}
+                    onCancel={modal.onCancel}
+                />
+            )}
+            {/* Sidebar cho dự án */}
+            <div className="w-full md:w-1/4 bg-white shadow-xl rounded-lg m-4 p-6 overflow-y-auto max-h-[95vh] flex-shrink-0">
+                <h1 className="text-3xl font-bold mb-6 text-gray-900">Dự án</h1>
+                <div className="mb-6 space-y-2">
+                    <div className="flex space-x-2">
+                        <input
+                            type="text"
+                            placeholder="Tên dự án mới"
+                            value={newProjectName}
+                            onChange={(e) => setNewProjectName(e.target.value)}
+                            className="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        <button
+                            onClick={handleCreateProject}
+                            className="bg-blue-600 text-white p-3 rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200 flex items-center justify-center"
+                        >
+                            <Plus />
+                        </button>
+                    </div>
+                    {isAdmin && (
+                        <button
+                            onClick={handleExportData}
+                            className="w-full bg-gray-600 text-white p-3 rounded-lg shadow-md hover:bg-gray-700 transition-colors duration-200 flex items-center justify-center space-x-2"
+                        >
+                            <Download />
+                            <span>Sao lưu dữ liệu</span>
+                        </button>
+                    )}
+                </div>
+
+                {/* Phần dự án đang chờ phê duyệt cho Admin */}
+                {isAdmin && pendingProjects.length > 0 && (
+                    <div className="mb-6 border-t pt-4 border-gray-200">
+                        <h3 className="text-xl font-semibold mb-3 text-yellow-600">Dự án đang chờ phê duyệt</h3>
+                        <ul>
+                            {pendingProjects.map(project => (
+                                <li
+                                    key={project.id}
+                                    className="flex items-center justify-between p-4 mb-2 bg-yellow-50 border-l-4 border-yellow-400 rounded-lg"
+                                >
+                                    <span className="flex-grow truncate text-yellow-800">{project.name}</span>
+                                    <div className="flex space-x-2">
+                                        <button
+                                            onClick={() => handleApproveProject(project.id)}
+                                            className="bg-green-500 text-white p-2 rounded-full hover:bg-green-600 transition-colors"
+                                        >
+                                            <Check className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            onClick={() => handleRejectProject(project.id)}
+                                            className="bg-red-500 text-white p-2 rounded-full hover:bg-red-600 transition-colors"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                
+                {/* Phần dự án chính */}
+                <h3 className="text-xl font-semibold mb-3 text-gray-700">Dự án hoạt động</h3>
+                <ul>
+                    {projects.map((project) => (
+                        <li
+                            key={project.id}
+                            className={`flex flex-col p-4 mb-2 rounded-lg cursor-pointer transition-colors duration-200 ${selectedProjectId === project.id ? 'bg-blue-100' : 'bg-gray-100 hover:bg-gray-200'}`}
+                            onClick={() => setSelectedProjectId(project.id)}
+                        >
+                            <div className="flex items-center justify-between w-full">
+                                <div className="flex items-center flex-grow">
+                                    <Briefcase className={`mr-2 ${selectedProjectId === project.id ? 'text-blue-800' : 'text-gray-700'}`} />
+                                    <span className={`flex-grow truncate font-semibold ${selectedProjectId === project.id ? 'text-blue-800' : 'text-gray-900'}`}>{project.name}</span>
+                                </div>
+                                {isAdmin && (
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDeleteProject(project.id);
+                                        }}
+                                        className="text-gray-500 hover:text-red-500 transition-colors duration-200 ml-2 p-1 rounded-full hover:bg-red-100"
+                                    >
+                                        <Trash2 className="w-5 h-5" />
+                                    </button>
+                                )}
+                            </div>
+                            <div className="relative w-full h-2 bg-gray-200 rounded-full mt-2">
+                                <div
+                                    className="h-full rounded-full transition-all duration-500 ease-in-out"
+                                    style={{
+                                        width: `${project.completionPercentage}%`,
+                                        backgroundColor: project.completionPercentage === 100 ? '#22c55e' : '#3b82f6'
+                                    }}
+                                ></div>
+                                <span className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-xs font-bold ${project.completionPercentage > 40 ? 'text-white' : 'text-gray-700'}`}>
+                                    {project.completionPercentage}%
+                                </span>
+                            </div>
+                        </li>
+                    ))}
+                    {/* Hiển thị dự án của thành viên đang chờ phê duyệt */}
+                    {currentUser && currentUser.role === 'member' && pendingProjects
+                        .filter(p => p.createdBy === currentUser.id)
+                        .map(project => (
+                        <li
+                            key={project.id}
+                            className={`flex items-center p-4 mb-2 rounded-lg bg-gray-100 border-l-4 border-yellow-400`}
+                        >
+                            <span className="flex-grow truncate text-yellow-800"><Briefcase className="inline-block mr-2" />{project.name}</span>
+                            <span className="text-sm font-medium text-yellow-600 ml-4">Đang chờ phê duyệt</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+
+            {/* Main content cho công việc */}
+            <div className="w-full md:w-3/4 m-4 p-6 bg-white shadow-xl rounded-lg max-h-[95vh] overflow-y-auto">
+                {selectedProjectId && canManageTasks ? (
+                    <>
+                        <h2 className="text-3xl font-bold mb-6 text-gray-900">
+                            Công việc của Dự án: <span className="text-blue-600">{projects.find(p => p.id === selectedProjectId)?.name}</span>
+                        </h2>
+
+                        {/* Conditional rendering based on user role */}
+                        {isAdmin ? (
+                            <>
+                                {/* New task input form */}
+                                <div className="mb-6 space-y-4">
+                                    <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-2">
+                                        <input
+                                            type="text"
+                                            placeholder="Tên công việc mới"
+                                            value={newTaskName}
+                                            onChange={(e) => setNewTaskName(e.target.value)}
+                                            className="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                        <input
+                                            type="date"
+                                            value={newDeadline}
+                                            onChange={(e) => setNewDeadline(e.target.value)}
+                                            className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                        />
+                                    </div>
+                                    <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-2">
+                                        <select
+                                            value={newAssignedTo}
+                                            onChange={(e) => setNewAssignedTo(e.target.value)}
+                                            className="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                        >
+                                            <option value="" disabled>Giao cho...</option>
+                                            {users.map(user => (
+                                                <option key={user.id} value={user.id}>
+                                                    {user.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <select
+                                            multiple
+                                            value={newCollaborators}
+                                            onChange={(e) => {
+                                                const selectedOptions = Array.from(e.target.selectedOptions, option => option.value);
+                                                setNewCollaborators(selectedOptions);
+                                            }}
+                                            className="flex-grow p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white min-w-[150px] md:min-w-0"
+                                        >
+                                            <option value="" disabled>Phối hợp cùng...</option>
+                                            {users.map(user => (
+                                                <option key={user.id} value={user.id}>
+                                                    {user.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button
+                                            onClick={handleCreateTask}
+                                            className="bg-blue-600 text-white p-3 rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200 flex items-center justify-center"
+                                        >
+                                            <Plus />
+                                        </button>
+                                    </div>
+                                </div>
+                                {/* Task list */}
+                                <ul className="space-y-3">
+                                    {tasks.map((task, index) => {
+                                        const status = getTaskStatus(task);
+                                        return (
+                                            <li
+                                                key={index}
+                                                className={`flex flex-col md:flex-row md:items-center justify-between p-4 rounded-lg shadow-sm transition-all duration-200 border-l-4 ${status.className}`}
+                                            >
+                                                {editingTaskIndex === index ? (
+                                                    // Edit mode
+                                                    <div className="flex-grow flex flex-col space-y-2 w-full">
+                                                        <input
+                                                            type="text"
+                                                            value={editedTaskName}
+                                                            onChange={(e) => setEditedTaskName(e.target.value)}
+                                                            className="p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                        />
+                                                        <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-2">
+                                                            <input
+                                                                type="date"
+                                                                value={editedDeadline}
+                                                                onChange={(e) => setEditedDeadline(e.target.value)}
+                                                                className="p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                                            />
+                                                            <select
+                                                                value={editedAssignedTo}
+                                                                onChange={(e) => setEditedAssignedTo(e.target.value)}
+                                                                className="p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                                            >
+                                                                {users.map(user => (
+                                                                    <option key={user.id} value={user.id}>
+                                                                        {user.name}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                            <select
+                                                                multiple
+                                                                value={editedCollaborators}
+                                                                onChange={(e) => {
+                                                                    const selectedOptions = Array.from(e.target.selectedOptions, option => option.value);
+                                                                    setEditedCollaborators(selectedOptions);
+                                                                }}
+                                                                className="p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                                            >
+                                                                {users.map(user => (
+                                                                    <option key={user.id} value={user.id}>
+                                                                        {user.name}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                            <div className="flex space-x-2">
+                                                                <button
+                                                                    onClick={handleUpdateTask}
+                                                                    className="bg-green-600 text-white p-2 rounded-lg shadow-md hover:bg-green-700 transition-colors duration-200"
+                                                                >
+                                                                    Lưu
+                                                                </button>
+                                                                <button
+                                                                    onClick={handleCancelEdit}
+                                                                    className="bg-gray-400 text-white p-2 rounded-lg shadow-md hover:bg-gray-500 transition-colors duration-200"
+                                                                >
+                                                                    Hủy
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    // View mode
+                                                    <>
+                                                        <div className="flex items-center flex-grow mb-2 md:mb-0">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={task.completed}
+                                                                onChange={() => handleToggleTaskCompletion(index)}
+                                                                className="form-checkbox h-5 w-5 text-green-600 rounded cursor-pointer"
+                                                            />
+                                                            <div className="flex flex-col ml-4">
+                                                                <div className="flex items-center space-x-2">
+                                                                    <span className={`text-lg flex-grow ${task.completed ? 'line-through text-gray-500' : 'text-gray-900'}`}>
+                                                                        {task.name}
+                                                                    </span>
+                                                                    {status.label && (
+                                                                        <span className="text-xs font-semibold px-2 py-1 rounded-full text-white bg-opacity-75" style={{ backgroundColor: status.className.includes('red') ? '#ef4444' : status.className.includes('orange') ? '#f97316' : status.className.includes('green') ? '#22c55e' : status.className.includes('yellow') ? '#eab308' : '#6b7280' }}>
+                                                                            {status.label}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                {task.deadline && (
+                                                                    <span className="text-sm text-gray-500 flex items-center">
+                                                                        <Calendar className="w-4 h-4 mr-1 text-red-500" />
+                                                                        Hạn chót: {new Date(task.deadline).toLocaleDateString('vi-VN')}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center space-x-4">
+                                                            <span className="text-sm text-gray-600 flex items-center">
+                                                                <User className="w-4 h-4 mr-1 text-blue-500" />
+                                                                Được giao cho: {task.assignedTo ? task.assignedTo.name : 'Chưa gán'}
+                                                            </span>
+                                                            <span className="text-sm text-gray-600 flex items-center">
+                                                                <Users className="w-4 h-4 mr-1 text-blue-500" />
+                                                                Phối hợp cùng: {task.collaborators && task.collaborators.length > 0 ? task.collaborators.map(a => a.name).join(', ') : 'Không có'}
+                                                            </span>
+                                                            <button
+                                                                onClick={() => handleEditTask(index)}
+                                                                className="text-gray-500 hover:text-blue-500 transition-colors duration-200 p-1 rounded-full hover:bg-blue-100"
+                                                            >
+                                                                <Edit className="w-5 h-5" />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleDeleteTask(index)}
+                                                                className="text-gray-500 hover:text-red-500 transition-colors duration-200 p-1 rounded-full hover:bg-red-100"
+                                                            >
+                                                                <Trash2 className="w-5 h-5" />
+                                                            </button>
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </>
+                        ) : (
+                            // Member view: shows only progress percentage
+                            <div className="text-center p-8 bg-blue-50 rounded-lg shadow-inner">
+                                <h3 className="text-2xl font-bold text-blue-700 mb-4">Tiến độ hoàn thành dự án</h3>
+                                <div className="relative w-full max-w-lg mx-auto">
+                                    <div className="w-full bg-gray-200 rounded-full h-8 overflow-hidden shadow-md">
+                                        <div
+                                            className="bg-blue-500 h-8 rounded-full transition-all duration-500 ease-in-out flex items-center justify-center"
+                                            style={{ width: `${completionPercentage}%` }}
+                                        >
+                                            <span className="text-sm font-bold text-white tracking-wide">
+                                                {completionPercentage}%
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p className="mt-4 text-gray-600 italic">
+                                    Tiến độ được cập nhật dựa trên số lượng công việc đã hoàn thành.
+                                </p>
+                            </div>
+                        )}
+                    </>
+                ) : (
+                    <div className="flex items-center justify-center h-full text-center text-gray-500">
+                        <p className="text-2xl font-light">
+                            Chọn một dự án từ danh sách hoặc tạo dự án mới để bắt đầu.
+                        </p>
+                    </div>
+                )}
+            </div>
+            
+            {/* User ID and Role Display */}
+            <div className="fixed bottom-4 left-4 bg-white p-4 rounded-lg shadow-lg flex items-center space-x-4 border border-gray-200">
+                <div className="flex items-center space-x-2">
+                    <User className="w-5 h-5 text-gray-600" />
+                    <div>
+                        <p className="text-sm font-semibold text-gray-800">{currentUser.name}</p>
+                        <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${isAdmin ? 'bg-blue-500 text-white' : 'bg-gray-300 text-gray-800'}`}>
+                            {isAdmin ? 'Quản trị viên' : 'Thành viên'}
+                        </span>
+                    </div>
+                </div>
+                <div className="relative">
+                    <select
+                        value={currentUserId}
+                        onChange={handleUserChange}
+                        className="appearance-none bg-white border border-gray-300 rounded-lg pl-3 pr-8 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                        {users.map(user => (
+                            <option key={user.id} value={user.id}>
+                                {user.name}
+                            </option>
+                        ))}
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                        <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                            <path d="M5.5 8.5L10 13l4.5-4.5z" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default App;
